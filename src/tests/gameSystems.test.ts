@@ -481,5 +481,37 @@ assert.equal(typeof proceduralTex.createBrushedMetalRoughnessTexture, 'function'
 assert.equal(proceduralTex.getProceduralTextureCacheSize(), 0);
 proceduralTex.disposeProceduralTextureCache();
 
+// 17. Verify Mobile Controls, Flight, Vehicle, Postcard & Voice Settings defaults + keys
+const requiredMobileVoiceKeys = [
+  'talkBtn',
+  'postcardBtn',
+  'postcardTitle',
+  'postcardTakePhoto',
+  'voiceToneLabel',
+  'voiceToneWarm',
+  'voiceToneBright',
+  'voiceToneCalm',
+  'voiceSelectLabel',
+  'voiceAutoLabel',
+  'voiceTestBtn',
+  'mobileStyleLabel',
+  'mobileStyleDpad',
+  'mobileStyleStick',
+  'flyUpBtn',
+  'flyDownBtn',
+  'gasBtn',
+  'brakeBtn',
+  'steerLeftBtn',
+  'steerRightBtn',
+] as const;
+for (const key of requiredMobileVoiceKeys) {
+  assert.ok(UI_TEXT.ru[key] && UI_TEXT.ru[key].length > 0, `Missing RU key ${key}`);
+  assert.ok(UI_TEXT.kz[key] && UI_TEXT.kz[key].length > 0, `Missing KZ key ${key}`);
+}
+assert.equal(defaults.settings.voiceTone, 'warm');
+assert.equal(defaults.settings.mobileControlStyle, 'dpad_joystick');
+assert.equal(hydrated.settings.voiceTone, 'warm');
+assert.equal(hydrated.settings.mobileControlStyle, 'dpad_joystick');
+
 console.log('ALL SALIM & SAFINA MAGIC WORLD TESTS PASSED!');
 

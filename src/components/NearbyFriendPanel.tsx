@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronUp, Hammer, Heart, Sparkles, Volume2, X } from 'lucide-react';
+import { ChevronUp, Hammer, Heart, MessageCircle, Sparkles, Volume2, X } from 'lucide-react';
 import { FOOD_TREATS, FoodTreatId, getRequestBubbleIcon } from '../data/friendRequests';
+import { t } from '../data/localization';
 import { NearbyFriendInfo } from './WorldViewport3D';
 import { Language } from '../types/game';
 
@@ -30,15 +31,20 @@ export const NearbyFriendPanel: React.FC<NearbyFriendPanelProps> = ({
   onDismiss,
 }) => {
   const [expanded, setExpanded] = useState(false);
+  const [talkIndex, setTalkIndex] = useState(0);
+  const [spokenLine, setSpokenLine] = useState<string | null>(null);
 
   // Walking close to a new friend shows ONLY a small compact corner/edge chip;
   // tapping the friend directly in 3D expands the full interaction card.
   useEffect(() => {
     if (!friend) {
       setExpanded(false);
+      setSpokenLine(null);
       return;
     }
     setExpanded(friend.source === 'click');
+    setSpokenLine(null);
+    setTalkIndex(0);
   }, [friend?.friendId, friend?.source, expandTrigger]);
 
   if (!friend) return null;
@@ -56,6 +62,25 @@ export const NearbyFriendPanel: React.FC<NearbyFriendPanelProps> = ({
     : lang === 'ru'
       ? 'Привет! Погладь меня или угости вкусняшкой!'
       : 'Сәлем! Мені сипала немесе дәмді тәтті берші!';
+
+  const handleTalk = () => {
+    const dialogueLines =
+      lang === 'kz'
+        ? [
+            `${displayName}: Сәлем, достар! Мен сендермен бірге саяхаттауға қуаныштымын!`,
+            `${displayName}: ${requestText}`,
+            `${displayName}: Қараңдаршы, айнала қандай әдемі! Ойынды жалғастырайық!`,
+          ]
+        : [
+            `${displayName}: Привет! Я так рад видеть Салима и Сафину!`,
+            `${displayName}: ${requestText}`,
+            `${displayName}: Давай вместе исследовать мир и искать волшебные звёздочки!`,
+          ];
+    const line = dialogueLines[talkIndex % dialogueLines.length];
+    setTalkIndex((n) => n + 1);
+    setSpokenLine(line);
+    onSpeak(line);
+  };
 
   const hasBuildAction = Boolean(
     spec &&
@@ -124,14 +149,16 @@ export const NearbyFriendPanel: React.FC<NearbyFriendPanelProps> = ({
             <h3 className="truncate text-sm font-black text-white sm:text-base">
               {displayName}
             </h3>
-            <p className="text-xs font-semibold leading-snug text-slate-200">{requestText}</p>
+            <p className="text-xs font-semibold leading-snug text-slate-200">
+              {spokenLine ?? requestText}
+            </p>
           </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
-            onClick={() => onSpeak(requestText)}
+            onClick={() => onSpeak(spokenLine ?? requestText)}
             className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500 text-white shadow hover:bg-sky-400 active:scale-95 cursor-pointer"
             aria-label="Speak"
           >
@@ -148,8 +175,19 @@ export const NearbyFriendPanel: React.FC<NearbyFriendPanelProps> = ({
         </div>
       </div>
 
-      {/* Primary Pet + Food Treats + Build Action */}
+      {/* Primary Pet + Talk + Food Treats + Build Action */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={handleTalk}
+          className={`flex min-h-[46px] items-center gap-1.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 px-3.5 font-black text-white shadow-md hover:brightness-105 active:scale-95 cursor-pointer whitespace-nowrap ${
+            isSafina ? 'text-base py-2.5' : 'text-xs py-2'
+          }`}
+        >
+          <MessageCircle className="h-4 w-4 live-icon" />
+          {t(lang, 'talkBtn')}
+        </button>
+
         <button
           type="button"
           onClick={() => onPet(friend.friendId)}

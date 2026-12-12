@@ -4,7 +4,10 @@ import {
   Download,
   Gamepad2,
   Info,
+  Mic,
+  Play,
   Sliders,
+  Smartphone,
   Sparkles,
   Sun,
   Upload,
@@ -315,14 +318,110 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 className="w-full accent-emerald-600"
               />
             </label>
+
+            <div className="flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Mic className="w-3.5 h-3.5 text-emerald-600" />
+                {t(lang, 'voiceToneLabel')}
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['warm', 'bright', 'calm'] as const).map((tone) => (
+                  <button
+                    key={tone}
+                    type="button"
+                    onClick={() => {
+                      audioService.playClick();
+                      onUpdateState((prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, voiceTone: tone },
+                      }));
+                    }}
+                    className={`min-h-[40px] rounded-xl text-xs font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                      (s.voiceTone ?? 'warm') === tone
+                        ? 'bg-emerald-600 text-white shadow'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50'
+                    }`}
+                  >
+                    {tone === 'warm'
+                      ? t(lang, 'voiceToneWarm')
+                      : tone === 'bright'
+                        ? t(lang, 'voiceToneBright')
+                        : t(lang, 'voiceToneCalm')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-xs font-bold text-slate-800">{t(lang, 'voiceSelectLabel')}</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={s.voiceURI ?? ''}
+                  onChange={(e) =>
+                    onUpdateState((prev) => ({
+                      ...prev,
+                      settings: { ...prev.settings, voiceURI: e.target.value },
+                    }))
+                  }
+                  className="flex-1 min-w-0 min-h-[42px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800"
+                >
+                  <option value="">{t(lang, 'voiceAutoLabel')}</option>
+                  {audioService.getAvailableVoices(lang).map((v) => (
+                    <option key={v.voiceURI} value={v.voiceURI}>
+                      {v.name} ({v.lang})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => audioService.testVoiceSample(lang)}
+                  className="min-h-[42px] px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer active:scale-95"
+                >
+                  <Play className="w-3.5 h-3.5 fill-white" />
+                  {t(lang, 'voiceTestBtn')}
+                </button>
+              </div>
+            </div>
           </div>
 
-          {/* Controls Guide */}
-          <div className="rounded-2xl bg-white border-2 border-slate-200 p-4 flex flex-col gap-2">
+          {/* Controls Guide & Mobile Style */}
+          <div className="rounded-2xl bg-white border-2 border-slate-200 p-4 flex flex-col gap-3">
             <h3 className="font-black text-slate-900 text-sm flex items-center gap-2">
               <Gamepad2 className="w-4 h-4 text-violet-600" />
               {t(lang, 'settingsControls')}
             </h3>
+
+            <div className="flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
+              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Smartphone className="w-3.5 h-3.5 text-violet-600" />
+                {t(lang, 'mobileStyleLabel')}
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['dpad_joystick', 'joystick_only'] as const).map((style) => (
+                  <button
+                    key={style}
+                    type="button"
+                    onClick={() => {
+                      audioService.playClick();
+                      onUpdateState((prev) => ({
+                        ...prev,
+                        settings: { ...prev.settings, mobileControlStyle: style },
+                      }));
+                    }}
+                    className={`min-h-[40px] rounded-xl text-xs font-extrabold whitespace-nowrap px-2 cursor-pointer transition-colors ${
+                      (s.mobileControlStyle ?? 'dpad_joystick') === style
+                        ? 'bg-violet-600 text-white shadow'
+                        : 'bg-white border border-slate-200 text-slate-700 hover:bg-violet-50'
+                    }`}
+                  >
+                    {style === 'dpad_joystick'
+                      ? t(lang, 'mobileStyleDpad')
+                      : t(lang, 'mobileStyleStick')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <ul className="text-xs font-semibold text-slate-700 flex flex-col gap-1.5 leading-snug">
               <li>
                 <b>WASD / ↑↓←→:</b>{' '}
@@ -333,20 +432,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {lang === 'kz' ? 'Секіру · Ұшу (жоғары/төмен)' : 'Прыжок · Полёт и кран (вверх/вниз)'}
               </li>
               <li>
-                <b>E:</b>{' '}
-                {lang === 'kz' ? 'Достармен сөйлесу, магнит және есік' : 'Действие, магнит крана и дверь'}
+                <b>F / 🪶:</b>{' '}
+                {lang === 'kz' ? 'Барлық әлемде еркін ұшу' : 'Полёт в любом мире (двойной пробел или кнопка)'}
               </li>
               <li>
-                <b>R:</b>{' '}
-                {lang === 'kz' ? 'Блок үлгісін 90° бұру' : 'Поворот шаблона/блоков на 90°'}
-              </li>
-              <li>
-                <b>F / B:</b>{' '}
-                {lang === 'kz' ? 'Ұшу режимі / Инвентарь' : 'Режим полёта / Инвентарь блоков'}
+                <b>E / R / B:</b>{' '}
+                {lang === 'kz' ? 'Әрекет, бұру, рюкзак' : 'Действие, поворот (R), рюкзак (B)'}
               </li>
               <li>
                 <b>📱 Touch:</b>{' '}
-                {lang === 'kz' ? 'Сол жақта джойстик, оң жақта батырмалар' : 'Джойстик слева, кнопки действий справа'}
+                {lang === 'kz'
+                  ? 'Сол жақта бағыттар мен джойстик, оң жақта секіру, ұшу, көлік және ашықхат'
+                  : 'Слева стрелки и джойстик, справа прыжок, полёт, авто и открытка'}
               </li>
             </ul>
           </div>

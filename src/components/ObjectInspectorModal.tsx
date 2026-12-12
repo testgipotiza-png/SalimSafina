@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Box,
   Footprints,
   Hand,
+  MessageCircle,
   Move,
   PawPrint,
   Sparkles,
@@ -85,6 +86,14 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
   onRemove,
   onClose,
 }) => {
+  const [talkIndex, setTalkIndex] = useState(0);
+  const [quote, setQuote] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTalkIndex(0);
+    setQuote(null);
+  }, [item?.id]);
+
   if (!item) return null;
 
   const meta = getCategoryMeta(item.category, lang);
@@ -92,6 +101,29 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
   const title = lang === 'kz' ? item.nameKz : item.nameRu;
   const desc = lang === 'kz' ? item.descKz : item.descRu;
   const status = lang === 'kz' ? item.statusKz : item.statusRu;
+  const canTalk =
+    item.category === 'character' ||
+    item.category === 'animal' ||
+    item.category === 'dinosaur';
+
+  const handleTalk = () => {
+    const lines =
+      lang === 'kz'
+        ? [
+            `${title}: Сәлем! Бүгін бірге ойнап, сиқырлы әлемді аралайық!`,
+            `${title}: ${desc}`,
+            `${title}: Мен әрқашан көмектесуге дайынмын!`,
+          ]
+        : [
+            `${title}: Привет! Давай вместе играть, строить и исследовать Волшебный Мир!`,
+            `${title}: ${desc}`,
+            `${title}: Нажимай на кнопку полёта или садись в транспорт — впереди много открытий!`,
+          ];
+    const line = lines[talkIndex % lines.length];
+    setTalkIndex((n) => n + 1);
+    setQuote(line);
+    onSpeak(line);
+  };
 
   return (
     <div
@@ -99,7 +131,7 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="glass-panel w-full max-w-md rounded-3xl p-4 sm:p-5 text-slate-50"
+        className="glass-panel w-full max-w-md rounded-3xl p-4 sm:p-5 text-slate-50 max-h-[88dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -120,8 +152,8 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => onSpeak(`${title}. ${desc}`)}
-              className="h-11 w-11 rounded-2xl bg-sky-500/85 hover:bg-sky-500 text-white flex items-center justify-center cursor-pointer"
+              onClick={() => onSpeak(quote ?? `${title}. ${desc}`)}
+              className="h-11 w-11 rounded-2xl bg-sky-500/85 hover:bg-sky-500 text-white flex items-center justify-center cursor-pointer active:scale-95"
               aria-label={t(lang, 'inspectorVoiceBtn')}
               title={t(lang, 'inspectorVoiceBtn')}
             >
@@ -130,7 +162,7 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="h-11 w-11 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-100 flex items-center justify-center cursor-pointer"
+              className="h-11 w-11 rounded-2xl bg-white/10 hover:bg-white/20 text-slate-100 flex items-center justify-center cursor-pointer active:scale-95"
               aria-label={t(lang, 'close')}
             >
               <X className="w-5 h-5 live-icon" />
@@ -139,6 +171,12 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
         </div>
 
         <p className="mt-3 text-sm text-slate-200 leading-relaxed font-semibold">{desc}</p>
+
+        {quote && (
+          <div className="mt-2.5 rounded-2xl bg-sky-500/20 border border-sky-300/35 px-3 py-2 text-xs font-bold text-sky-100">
+            💬 {quote}
+          </div>
+        )}
 
         <div className="mt-3 rounded-2xl bg-white/10 border border-white/15 px-3 py-2 text-xs font-bold text-amber-200">
           {status}
@@ -161,6 +199,17 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
         )}
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
+          {canTalk && (
+            <button
+              type="button"
+              onClick={handleTalk}
+              className="min-h-[44px] flex-1 px-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-500 hover:brightness-110 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
+            >
+              <MessageCircle className="w-4 h-4 live-icon" />
+              <span>{t(lang, 'talkBtn')}</span>
+            </button>
+          )}
+
           {item.canPickUp && (
             <button
               type="button"
@@ -168,7 +217,7 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
                 if (isCarried) onDropCarried();
                 else onPickUp(item.id);
               }}
-              className="min-h-[44px] flex-1 px-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] flex-1 px-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
             >
               <Hand className="w-4 h-4 live-icon" />
               <span>{isCarried ? t(lang, 'dropHereBtn') : t(lang, 'pickUpBtn')}</span>
@@ -179,7 +228,7 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
             <button
               type="button"
               onClick={() => onStartMove(item)}
-              className="min-h-[44px] flex-1 px-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] flex-1 px-3.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
             >
               <Move className="w-4 h-4 live-icon" />
               <span>{t(lang, 'moveObjBtn')}</span>
@@ -190,7 +239,7 @@ export const ObjectInspectorModal: React.FC<ObjectInspectorModalProps> = ({
             <button
               type="button"
               onClick={() => onRemove(item.id)}
-              className="min-h-[44px] px-3.5 rounded-2xl bg-rose-500/90 hover:bg-rose-500 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
+              className="min-h-[44px] px-3.5 rounded-2xl bg-rose-500/90 hover:bg-rose-500 text-white font-black text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer active:scale-95"
             >
               <Trash2 className="w-4 h-4 live-icon" />
               <span>{t(lang, 'removeObjBtn')}</span>

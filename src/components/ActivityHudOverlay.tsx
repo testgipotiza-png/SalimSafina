@@ -79,7 +79,7 @@ export const ActivityHudOverlay: React.FC<ActivityHudOverlayProps> = ({
   const totalHarvestCount = Object.values(harvestInventory).reduce((s, n) => s + n, 0);
 
   return (
-    <div className="fixed top-28 right-3 z-20 flex flex-col items-end gap-2 pointer-events-none max-w-[320px]">
+    <div className="fixed top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] right-safe z-20 flex flex-col items-end gap-2 pointer-events-none max-w-[270px] sm:max-w-[320px] max-h-[46dvh] overflow-y-auto pr-0.5">
       {/* Tower Crane Controls Card */}
       {craneState.active && (
         <div className="glass-panel pointer-events-auto w-full rounded-2xl border-amber-300/45 p-3 flex flex-col gap-2">

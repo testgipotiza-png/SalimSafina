@@ -7,10 +7,36 @@ class SoundAndVoiceService {
   private sfxVolume = 0.85;
   private voiceEnabled = true;
   private voiceSpeed = 0.96;
+  private voiceTone: 'warm' | 'bright' | 'calm' = 'warm';
+  private preferredVoiceURI = '';
   private musicTimer: number | null = null;
   private musicPlaying = false;
   private musicStep = 0;
   private muted = false;
+  private cachedVoices: SpeechSynthesisVoice[] = [];
+  private speechFallbackHandler: ((text: string, mutedReason: boolean) => void) | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const refresh = () => {
+        try {
+          this.cachedVoices = window.speechSynthesis.getVoices() || [];
+        } catch {
+          this.cachedVoices = [];
+        }
+      };
+      refresh();
+      try {
+        window.speechSynthesis.addEventListener('voiceschanged', refresh);
+      } catch {
+        // Safari fallback
+      }
+    }
+  }
+
+  public setSpeechFallbackHandler(handler: ((text: string, mutedReason: boolean) => void) | null) {
+    this.speechFallbackHandler = handler;
+  }
 
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -32,12 +58,78 @@ class SoundAndVoiceService {
     musicVolume = 0.45,
     sfxVolume = 0.85,
     voiceSpeed = 0.96,
+    voiceTone: 'warm' | 'bright' | 'calm' = 'warm',
+    preferredVoiceURI = '',
   ) {
     this.volume = Math.max(0, Math.min(1, volume));
     this.musicVolume = Math.max(0, Math.min(1, musicVolume));
     this.sfxVolume = Math.max(0, Math.min(1, sfxVolume));
     this.voiceEnabled = voiceEnabled;
     this.voiceSpeed = Math.max(0.7, Math.min(1.3, voiceSpeed));
+    this.voiceTone = voiceTone;
+    this.preferredVoiceURI = preferredVoiceURI;
+  }
+
+  public getAvailableVoices(lang: Language): SpeechSynthesisVoice[] {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    const list = window.speechSynthesis.getVoices() || this.cachedVoices;
+    this.cachedVoices = list;
+    const prefix = lang === 'kz' ? 'kk' : 'ru';
+    const matching = list.filter((v) => v.lang.toLowerCase().startsWith(prefix));
+    if (matching.length > 0) return matching;
+    if (lang === 'kz') {
+      return list.filter((v) => v.lang.toLowerCase().startsWith('ru'));
+    }
+    return list;
+  }
+
+  private selectBestVoice(lang: Language): SpeechSynthesisVoice | null {
+    const candidates = this.getAvailableVoices(lang);
+    if (candidates.length === 0) return null;
+    if (this.preferredVoiceURI) {
+      const exact = candidates.find((v) => v.voiceURI === this.preferredVoiceURI);
+      if (exact) return exact;
+    }
+    const scoreVoice = (v: SpeechSynthesisVoice): number => {
+      const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+      let score = 0;
+      if (lang === 'kz' && v.lang.toLowerCase().startsWith('kk')) score += 40;
+      if (lang === 'ru' && v.lang.toLowerCase().startsWith('ru')) score += 40;
+      if (n.includes('natural') || n.includes('neural') || n.includes('online')) score += 35;
+      if (n.includes('google') || n.includes('svetlana') || n.includes('milena') || n.includes('dmitry') || n.includes('elena') || n.includes('irina') || n.includes('yuri') || n.includes('katya') || n.includes('dariya')) {
+        score += 24;
+      }
+      if (!v.localService) score += 8;
+      if (n.includes('espeak') || n.includes('robot')) score -= 30;
+      return score;
+    };
+    return [...candidates].sort((a, b) => scoreVoice(b) - scoreVoice(a))[0] ?? candidates[0];
+  }
+
+  private polishPronunciation(rawText: string, lang: Language): string {
+    let cleaned = rawText
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+      .replace(/[★✨🐾🍓💬🪄🔨📷🗺️]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (lang === 'ru') {
+      cleaned = cleaned
+        .replace(/\bСалим\b/g, 'Сали́м')
+        .replace(/\bСалима\b/g, 'Сали́ма')
+        .replace(/\bСалиму\b/g, 'Сали́му')
+        .replace(/\bСалимом\b/g, 'Сали́мом')
+        .replace(/\bСафина\b/g, 'Сафи́на')
+        .replace(/\bСафину\b/g, 'Сафи́ну')
+        .replace(/\bСафиной\b/g, 'Сафи́ной')
+        .replace(/\bСафине\b/g, 'Сафи́не');
+    }
+    return cleaned;
+  }
+
+  private getToneMultiplier(): { rateMul: number; pitchOffset: number } {
+    if (this.voiceTone === 'bright') return { rateMul: 1.04, pitchOffset: 0.08 };
+    if (this.voiceTone === 'calm') return { rateMul: 0.92, pitchOffset: -0.06 };
+    return { rateMul: 0.98, pitchOffset: 0.03 };
   }
 
   public setSoundMuted(muted: boolean) {
@@ -480,46 +572,95 @@ class SoundAndVoiceService {
     }
   }
 
-  public speak(text: string, lang: Language, rate?: number, pitch = 1.12, onSpeakingChange?: (speaking: boolean) => void) {
-    if (this.muted || !this.voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  public speak(
+    text: string,
+    lang: Language,
+    rate?: number,
+    pitch = 1.08,
+    onSpeakingChange?: (speaking: boolean) => void,
+  ) {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    const canSpeak =
+      !this.muted &&
+      this.voiceEnabled &&
+      this.volume > 0.02 &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window;
+
+    if (!canSpeak) {
+      this.speechFallbackHandler?.(cleanText, true);
+      onSpeakingChange?.(false);
       return;
     }
+
     try {
       window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = lang === 'kz' ? 'kk-KZ' : 'ru-RU';
-      const targetRate = rate ?? this.voiceSpeed;
-      utter.rate = Math.max(0.7, Math.min(1.3, targetRate));
-      utter.pitch = Math.max(0.75, Math.min(1.45, pitch));
+      const spoken = this.polishPronunciation(cleanText, lang);
+      const utter = new SpeechSynthesisUtterance(spoken);
+      const chosenVoice = this.selectBestVoice(lang);
+      if (chosenVoice) {
+        utter.voice = chosenVoice;
+        utter.lang = chosenVoice.lang;
+      } else {
+        utter.lang = lang === 'kz' ? 'kk-KZ' : 'ru-RU';
+      }
+      const tone = this.getToneMultiplier();
+      const targetRate = (rate ?? this.voiceSpeed) * tone.rateMul;
+      utter.rate = Math.max(0.75, Math.min(1.28, targetRate));
+      utter.pitch = Math.max(0.82, Math.min(1.38, pitch + tone.pitchOffset));
       utter.volume = this.volume;
       if (onSpeakingChange) {
         utter.onstart = () => onSpeakingChange(true);
         utter.onend = () => onSpeakingChange(false);
-        utter.onerror = () => onSpeakingChange(false);
+        utter.onerror = () => {
+          onSpeakingChange(false);
+          this.speechFallbackHandler?.(cleanText, false);
+        };
+      } else {
+        utter.onerror = () => {
+          this.speechFallbackHandler?.(cleanText, false);
+        };
       }
       window.speechSynthesis.speak(utter);
     } catch {
       onSpeakingChange?.(false);
+      this.speechFallbackHandler?.(cleanText, false);
     }
   }
 
+  public testVoiceSample(lang: Language) {
+    const sample =
+      lang === 'kz'
+        ? 'Сәлем! Салим мен Сафина сиқырлы әлемге саяхатқа дайын!'
+        : 'Привет! Салим и Сафина приглашают тебя в добрый Волшебный Мир!';
+    this.speak(sample, lang, this.voiceSpeed, 1.08);
+  }
+
   public speakBilingual(ruWord: string, kzWord: string, primary: Language) {
-    if (!this.voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    if (this.muted || !this.voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       this.playClick();
+      this.speechFallbackHandler?.(primary === 'kz' ? `${kzWord} · ${ruWord}` : `${ruWord} · ${kzWord}`, true);
       return;
     }
     try {
       window.speechSynthesis.cancel();
-      const first = new SpeechSynthesisUtterance(primary === 'kz' ? kzWord : ruWord);
+      const tone = this.getToneMultiplier();
+      const first = new SpeechSynthesisUtterance(this.polishPronunciation(primary === 'kz' ? kzWord : ruWord, primary));
+      const firstVoice = this.selectBestVoice(primary);
+      if (firstVoice) first.voice = firstVoice;
       first.lang = primary === 'kz' ? 'kk-KZ' : 'ru-RU';
-      first.rate = 0.9;
-      first.pitch = 1.1;
+      first.rate = Math.max(0.75, Math.min(1.2, 0.9 * tone.rateMul));
+      first.pitch = 1.06 + tone.pitchOffset;
       first.volume = this.volume;
 
-      const second = new SpeechSynthesisUtterance(primary === 'kz' ? ruWord : kzWord);
-      second.lang = primary === 'kz' ? 'ru-RU' : 'kk-KZ';
-      second.rate = 0.9;
-      second.pitch = 1.1;
+      const secondary: Language = primary === 'kz' ? 'ru' : 'kz';
+      const second = new SpeechSynthesisUtterance(this.polishPronunciation(primary === 'kz' ? ruWord : kzWord, secondary));
+      const secondVoice = this.selectBestVoice(secondary);
+      if (secondVoice) second.voice = secondVoice;
+      second.lang = secondary === 'kz' ? 'kk-KZ' : 'ru-RU';
+      second.rate = Math.max(0.75, Math.min(1.2, 0.9 * tone.rateMul));
+      second.pitch = 1.06 + tone.pitchOffset;
       second.volume = this.volume;
 
       window.speechSynthesis.speak(first);

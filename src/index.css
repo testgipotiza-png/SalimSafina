@@ -5,17 +5,49 @@
   body,
   #root {
     width: 100%;
+    width: 100dvw;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
+    overscroll-behavior: none;
     font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
 
+  button {
+    touch-action: manipulation;
+  }
+
   .font-display {
     font-family: 'Fredoka', 'Nunito', sans-serif;
+  }
+}
+
+@layer utilities {
+  .pt-safe {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+  }
+  .pb-safe {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+  .px-safe {
+    padding-left: max(0.75rem, env(safe-area-inset-left));
+    padding-right: max(0.75rem, env(safe-area-inset-right));
+  }
+  .top-safe {
+    top: max(0.65rem, env(safe-area-inset-top));
+  }
+  .bottom-safe {
+    bottom: max(0.65rem, env(safe-area-inset-bottom));
+  }
+  .left-safe {
+    left: max(0.65rem, env(safe-area-inset-left));
+  }
+  .right-safe {
+    right: max(0.65rem, env(safe-area-inset-right));
   }
 }
 

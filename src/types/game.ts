@@ -499,12 +499,15 @@ export interface FamilySettings {
   shadowsEnabled: boolean;
   particlesEnabled: boolean;
   voiceSpeed: number;
+  voiceTone?: 'warm' | 'bright' | 'calm';
+  voiceURI?: string;
   cameraSensitivity: number;
   volume: number;
   musicVolume: number;
   sfxVolume: number;
   touchSensitivity: number;
   safinaLargeButtons: boolean;
+  mobileControlStyle?: 'dpad_joystick' | 'joystick_only';
   hudOpacity: number;
   hintsEnabled: boolean;
   allowedWorlds: WorldId[];

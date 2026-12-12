@@ -20,6 +20,7 @@ import {
   Hammer,
   Hand,
   Home,
+  MessageCircle,
   MessageCircleHeart,
   Moon,
   Move,
@@ -288,6 +289,9 @@ function MagicWorldApp() {
     stationStep?: number;
   } | null>(null);
   const [hudCollapsed, setHudCollapsed] = useState(false);
+  const [postcardMode, setPostcardMode] = useState(false);
+  const [speechBanner, setSpeechBanner] = useState<{ text: string; mutedReason: boolean } | null>(null);
+  const speechBannerTimerRef = useRef<number | null>(null);
   const [friendExpandTrigger, setFriendExpandTrigger] = useState(0);
   const [showAI, setShowAI] = useState(false);
   const [activeModal, setActiveModal] = useState<ActiveModalType>(null);
@@ -502,7 +506,7 @@ function MagicWorldApp() {
     setMoreDrawerOpen(false);
   }, [worldId]);
 
-  // Persist local state on change & sync audio config (music + SFX + voiceSpeed channels)
+  // Persist local state on change & sync audio config (music + SFX + voiceSpeed + tone + preferred voice)
   useEffect(() => {
     saveLocalState(gameState);
     audioService.setConfig(
@@ -511,8 +515,29 @@ function MagicWorldApp() {
       gameState.settings.musicVolume,
       gameState.settings.sfxVolume,
       gameState.settings.voiceSpeed,
+      gameState.settings.voiceTone ?? 'warm',
+      gameState.settings.voiceURI ?? '',
     );
   }, [gameState]);
+
+  // Register lightweight translucent banner when sound/voice is muted or speechSynthesis unavailable
+  useEffect(() => {
+    audioService.setSpeechFallbackHandler((text, mutedReason) => {
+      setSpeechBanner({ text, mutedReason });
+      if (speechBannerTimerRef.current) {
+        window.clearTimeout(speechBannerTimerRef.current);
+      }
+      speechBannerTimerRef.current = window.setTimeout(() => {
+        setSpeechBanner(null);
+      }, 3800);
+    });
+    return () => {
+      audioService.setSpeechFallbackHandler(null);
+      if (speechBannerTimerRef.current) {
+        window.clearTimeout(speechBannerTimerRef.current);
+      }
+    };
+  }, []);
 
   const cycleCameraMode = () => {
     setCameraMode((m) =>
@@ -535,7 +560,7 @@ function MagicWorldApp() {
       } else if (e.code === 'KeyV') {
         cycleCameraMode();
       } else if (e.code === 'KeyC') {
-        if (!(worldId === 'block_workshop' && isFlying)) {
+        if (!isFlying) {
           cycleCameraMode();
         }
       } else if (e.code === 'Escape') {
@@ -840,6 +865,8 @@ function MagicWorldApp() {
     setMovingInspectItem(null);
     setCarriedItem(null);
     setActiveContextEntity(null);
+    setBackpackOpen(false);
+    setMoreDrawerOpen(false);
     setWorldId(safeTarget);
     setGameState((prev) => ({
       ...prev,
@@ -864,15 +891,6 @@ function MagicWorldApp() {
         audioService.speak(voiceText, lang, 0.9, 1.18, setIsSpeaking);
       }
     }
-
-    if (safeTarget === 'puzzles') setActiveModal('puzzles');
-    else if (safeTarget === 'creative') setActiveModal('creative');
-    else if (safeTarget === 'science') setActiveModal('science');
-    else if (safeTarget === 'adventures') setActiveModal('campaign');
-    else if (safeTarget === 'vehicle_factory') setActiveModal('vehicles');
-    else if (safeTarget === 'robot_workshop') setActiveModal('robots');
-    else if (safeTarget === 'vet_clinic') setActiveModal('vet');
-    else if (safeTarget === 'insects_nature') setActiveModal('insects');
   };
 
   const handleStartPlay = (
@@ -2745,6 +2763,52 @@ function MagicWorldApp() {
     showToast(lang === 'kz' ? `${title} 3D-де тірілді!` : `${title} ожил в 3D-мире!`);
   };
 
+  const handleHeroTalk = () => {
+    const heroName =
+      activeControlledHeroKey === 'safina'
+        ? gameState.profiles.safina.displayName
+        : gameState.profiles.salim.displayName;
+    const worldLabel = lang === 'kz' ? currentWorldMeta.kz : currentWorldMeta.ru;
+    const phrases =
+      activeControlledHeroKey === 'safina'
+        ? lang === 'kz'
+          ? [
+              `Мен ${heroName}мын! Сиқырлы таяқшаммен жұлдызшалар жасайық!`,
+              `${worldLabel} сондай әдемі! Қарашы, айнала қандай ғажап!`,
+              `Достармен ойнап, билеуге дайынмын!`,
+            ]
+          : [
+              `Я ${heroName}! Взмахнём волшебным посохом и найдём звёздочки!`,
+              `Как красиво в мире «${worldLabel}»! Полетели исследовать!`,
+              `Давай подружимся со зверятами и сделаем яркую открытку!`,
+            ]
+        : lang === 'kz'
+          ? [
+              `Мен ${heroName}мін! Құрылыс салып, техникамен жүруге дайынмын!`,
+              `${worldLabel} әлемінде жаңа қызықты тапсырмалар бар!`,
+              `Ұшу батырмасын басып, биіктен қарайықшы!`,
+            ]
+          : [
+              `Я ${heroName}! Давай построим что-нибудь классное или прокатимся на транспорте!`,
+              `В мире «${worldLabel}» столько всего интересного — вперёд к приключениям!`,
+              `Включай полёт или зови Сафину — вместе веселее!`,
+            ];
+    const line = phrases[Math.floor(Math.random() * phrases.length)];
+    audioService.speak(
+      line,
+      lang,
+      activeControlledHeroKey === 'safina' ? 0.92 : 0.96,
+      activeControlledHeroKey === 'safina' ? 1.18 : 1.04,
+      setIsSpeaking,
+    );
+    viewportHandleRef.current?.triggerHeroAnimation(
+      activeControlledHeroKey,
+      activeControlledHeroKey === 'safina' ? 'magic_staff' : 'wave',
+      1500,
+    );
+    showToast(line);
+  };
+
   // Photo Mode snapshot -> saves straight to Magic Book
   const handleCapture3DPhoto = () => {
     const snap = viewportHandleRef.current?.captureSnapshot();
@@ -2994,7 +3058,7 @@ function MagicWorldApp() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-sky-100">
+    <div className="relative w-full h-[100dvh] overflow-hidden bg-sky-100">
       {/* 3D Interactive World Canvas */}
       <WorldViewport3D
         viewportRef={viewportHandleRef}
@@ -3121,8 +3185,40 @@ function MagicWorldApp() {
       )}
 
       {/* Active Gameplay HUD */}
-      {!isMainMenu && hudCollapsed && (
-        <div className="fixed top-3 right-3 z-20 flex items-center gap-2 pointer-events-auto">
+      {!isMainMenu && postcardMode && (
+        <div className="fixed inset-0 z-30 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
+          <div className="mx-auto mt-safe rounded-full backdrop-blur-md bg-slate-950/60 border border-amber-300/50 px-4 py-1.5 text-xs sm:text-sm font-black text-amber-200 shadow-lg">
+            ✨ {t(lang, 'brandTitle')} · {lang === 'kz' ? currentWorldMeta.kz : currentWorldMeta.ru}
+          </div>
+          <div className="inset-4 absolute rounded-[32px] border-[3px] border-dashed border-amber-200/75 pointer-events-none" />
+          <div className="mx-auto mb-safe pointer-events-auto flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                handleCapture3DPhoto();
+              }}
+              className="min-h-[46px] px-5 rounded-full bg-gradient-to-r from-pink-500 to-amber-500 text-white font-black text-sm shadow-xl inline-flex items-center gap-2 cursor-pointer active:scale-95"
+            >
+              <Camera className="w-4 h-4" />
+              {t(lang, 'postcardTakePhoto')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                audioService.playClick();
+                setPostcardMode(false);
+              }}
+              className="min-h-[46px] px-4 rounded-full backdrop-blur-md bg-slate-950/75 border border-white/30 text-white font-extrabold text-sm inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
+            >
+              <X className="w-4 h-4" />
+              {t(lang, 'close')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!isMainMenu && !postcardMode && hudCollapsed && (
+        <div className="fixed top-safe right-safe z-20 flex items-center gap-2 pointer-events-auto">
           <button
             onClick={() => {
               audioService.playClick();
@@ -3149,8 +3245,8 @@ function MagicWorldApp() {
         </div>
       )}
 
-      {!isMainMenu && !hudCollapsed && (() => {
-        const hudAlpha = Math.min(0.88, Math.max(0.48, gameState.settings.hudOpacity ?? 0.72));
+      {!isMainMenu && !postcardMode && !hudCollapsed && (() => {
+        const hudAlpha = Math.min(0.84, Math.max(0.45, gameState.settings.hudOpacity ?? 0.68));
         const hudBgStyle = {
           background: `rgba(18, 24, 38, ${hudAlpha})`,
         };
@@ -3161,8 +3257,8 @@ function MagicWorldApp() {
         return (
         <>
           {/* Single-Row Liquid-Glass Top Header */}
-          <header className="fixed top-3 inset-x-3 z-20 flex items-center justify-between gap-2 pointer-events-none">
-            <div className="flex items-center gap-1.5 pointer-events-auto flex-nowrap overflow-x-auto max-w-[58vw] sm:max-w-[65vw]">
+          <header className="fixed top-safe left-safe right-safe z-20 flex items-center justify-between gap-2 pointer-events-none">
+            <div className="flex items-center gap-1.5 pointer-events-auto flex-nowrap overflow-x-auto max-w-[54vw] sm:max-w-[64vw]">
               <button
                 onClick={() => {
                   audioService.playClick();
@@ -3275,13 +3371,17 @@ function MagicWorldApp() {
 
             <div className="flex items-center gap-1.5 pointer-events-auto shrink-0 flex-nowrap">
               <button
-                onClick={handleCapture3DPhoto}
+                onClick={() => {
+                  audioService.playClick();
+                  setPostcardMode(true);
+                }}
                 style={hudBgStyle}
                 className="glass-panel h-11 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-xs font-extrabold text-slate-50 cursor-pointer hover:brightness-110 whitespace-nowrap"
-                aria-label={t(lang, 'photoMode')}
+                aria-label={t(lang, 'postcardBtn')}
+                title={t(lang, 'postcardTitle')}
               >
                 <Camera className="w-4 h-4 text-pink-300 live-icon" />
-                <span className="hidden lg:inline">{t(lang, 'photoMode')}</span>
+                <span className="hidden lg:inline">{t(lang, 'postcardBtn')}</span>
               </button>
 
               <button
@@ -3437,7 +3537,7 @@ function MagicWorldApp() {
           />
 
           {/* Top-Left Non-Overlapping Liquid-Glass Stack (below single-row header) */}
-          <div className="fixed top-[68px] left-3 z-20 pointer-events-auto max-w-[265px] sm:max-w-xs flex flex-col gap-1.5">
+          <div className="fixed top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] left-safe z-20 pointer-events-auto max-w-[235px] sm:max-w-xs flex flex-col gap-1.5">
             {currentStageMeta && (
               <button
                 type="button"
@@ -3563,9 +3663,23 @@ function MagicWorldApp() {
             )}
           </div>
 
+          {/* Auto-Fading Top Speech Banner when Sound/Voice Muted or Speech Unavailable */}
+          {speechBanner && (
+            <div className="fixed top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
+              <div className="backdrop-blur-md bg-slate-950/75 border border-sky-300/50 text-white rounded-2xl px-4 py-2 shadow-xl max-w-md flex items-center gap-2 text-xs sm:text-sm font-bold">
+                {speechBanner.mutedReason ? (
+                  <VolumeX className="w-4 h-4 text-amber-300 shrink-0" />
+                ) : (
+                  <MessageCircle className="w-4 h-4 text-sky-300 shrink-0" />
+                )}
+                <span className="line-clamp-2">{speechBanner.text}</span>
+              </div>
+            </div>
+          )}
+
           {/* Toast Feedback Banner */}
-          {toast && (
-            <div className="fixed top-[68px] inset-x-0 z-25 flex justify-center px-4 pointer-events-none">
+          {toast && !speechBanner && (
+            <div className="fixed top-[max(4.5rem,calc(env(safe-area-inset-top)+3.75rem))] inset-x-0 z-25 flex justify-center px-4 pointer-events-none">
               <div className="glass-panel rounded-3xl border-amber-300/60 text-white px-5 py-2 text-sm font-extrabold">
                 {toast}
               </div>
@@ -3618,8 +3732,19 @@ function MagicWorldApp() {
             </div>
           )}
 
-          {/* Left-zone Floating Touch Joystick */}
+          {/* Left-zone Ergonomic Directional Arrows + Floating Touch Joystick */}
           <MobileFloatingJoystick
+            controlStyle={gameState.settings.mobileControlStyle ?? 'dpad_joystick'}
+            isSafina={isSafina}
+            isDriving={drivingState.active}
+            disabled={
+              isMainMenu ||
+              postcardMode ||
+              activeModal !== null ||
+              inspectorOpen ||
+              showSettingsModal ||
+              showVoxelInventory
+            }
             onVectorChange={(dx, dz) => {
               moveVectorRef.current.x = dx;
               moveVectorRef.current.z = dz;
@@ -3628,8 +3753,8 @@ function MagicWorldApp() {
 
           {/* Right-side Ergonomic Grouped Touch & PC Controls */}
           <div
-            className={`fixed right-3 sm:right-4 z-15 flex flex-col items-end gap-2 pointer-events-auto transition-all duration-300 ${
-              backpackOpen ? 'bottom-28' : 'bottom-5'
+            className={`fixed right-safe z-15 flex flex-col items-end gap-2 pointer-events-auto transition-all duration-300 ${
+              backpackOpen ? 'bottom-[max(7.25rem,calc(env(safe-area-inset-bottom)+6.5rem))]' : 'bottom-safe'
             }`}
           >
             {visibleNearbyFriend && (
@@ -3639,7 +3764,7 @@ function MagicWorldApp() {
               >
                 <button
                   onClick={() => handlePetFriend(visibleNearbyFriend.friendId)}
-                  className="min-h-[46px] px-3.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95"
                 >
                   <span className="live-icon">❤️</span> {t(lang, 'petQuickBtn')}
                 </button>
@@ -3650,54 +3775,66 @@ function MagicWorldApp() {
                       visibleNearbyFriend.spec?.favoriteFood ?? 'berries',
                     )
                   }
-                  className="min-h-[46px] px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-95"
                 >
                   <span className="live-icon">🍓</span> {t(lang, 'feedQuickBtn')}
                 </button>
               </div>
             )}
 
-            {worldId === 'block_workshop' && (
+            {/* Universal Flight Altitude Controls across ALL worlds */}
+            {isFlying && !drivingState.active && (
+              <div
+                style={hudBgStyle}
+                className="glass-panel flex items-center gap-1.5 rounded-2xl border-sky-300/45 p-1.5"
+              >
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    verticalFlyInputRef.current = 1;
+                  }}
+                  onPointerUp={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  onPointerCancel={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  onPointerLeave={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  className="min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black shadow px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap active:scale-95"
+                >
+                  <ArrowUp className="w-4 h-4 live-icon" />
+                  {t(lang, 'flyUpBtn')}
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    verticalFlyInputRef.current = -1;
+                  }}
+                  onPointerUp={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  onPointerCancel={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  onPointerLeave={() => {
+                    verticalFlyInputRef.current = 0;
+                  }}
+                  className="min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black shadow px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap active:scale-95"
+                >
+                  <ArrowDown className="w-4 h-4 live-icon" />
+                  {t(lang, 'flyDownBtn')}
+                </button>
+              </div>
+            )}
+
+            {worldId === 'block_workshop' && !drivingState.active && (
               <div
                 style={hudBgStyle}
                 className="glass-panel flex flex-col items-end gap-1.5 rounded-2xl border-sky-300/40 p-1.5"
               >
-                {isFlying && (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onPointerDown={() => {
-                        verticalFlyInputRef.current = 1;
-                      }}
-                      onPointerUp={() => {
-                        verticalFlyInputRef.current = 0;
-                      }}
-                      onPointerLeave={() => {
-                        verticalFlyInputRef.current = 0;
-                      }}
-                      className="min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-black shadow border-b-2 border-sky-700 px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap"
-                    >
-                      <ArrowUp className="w-4 h-4 live-icon" />
-                      {lang === 'kz' ? 'Жоғары' : 'Вверх'}
-                    </button>
-                    <button
-                      onPointerDown={() => {
-                        verticalFlyInputRef.current = -1;
-                      }}
-                      onPointerUp={() => {
-                        verticalFlyInputRef.current = 0;
-                      }}
-                      onPointerLeave={() => {
-                        verticalFlyInputRef.current = 0;
-                      }}
-                      className="min-h-[44px] rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black shadow border-b-2 border-sky-800 px-3 py-2 text-xs inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap"
-                    >
-                      <ArrowDown className="w-4 h-4 live-icon" />
-                      {lang === 'kz' ? 'Төмен' : 'Вниз'}
-                    </button>
-                  </div>
-                )}
-
-                {/* Quick 1 / 3 / Line stamp switcher + Flight & Zoom */}
+                {/* Quick 1 / 3 / Line stamp switcher + Zoom */}
                 <div className="flex items-center gap-1 flex-wrap justify-end">
                   {([
                     { mode: '1x1' as const, label: t(lang, 'stampOne') },
@@ -3711,7 +3848,7 @@ function MagicWorldApp() {
                         setVoxelStampMode(st.mode);
                         setVoxelToolMode('place');
                       }}
-                      className={`min-h-[40px] px-2.5 rounded-xl font-black text-xs cursor-pointer whitespace-nowrap ${
+                      className={`min-h-[40px] px-2.5 rounded-xl font-black text-xs cursor-pointer whitespace-nowrap active:scale-95 ${
                         voxelStampMode === st.mode
                           ? 'bg-amber-400 text-slate-950 shadow'
                           : 'bg-white/12 text-slate-100 hover:bg-white/20 border border-white/18'
@@ -3721,19 +3858,8 @@ function MagicWorldApp() {
                     </button>
                   ))}
                   <button
-                    onClick={() => setIsFlying((f) => !f)}
-                    className={`min-h-[40px] px-2.5 rounded-xl font-black text-xs inline-flex items-center gap-1 cursor-pointer whitespace-nowrap ${
-                      isFlying
-                        ? 'bg-sky-500 text-white shadow'
-                        : 'bg-white/12 text-sky-200 border border-sky-300/35 hover:bg-white/20'
-                    }`}
-                  >
-                    <Feather className="w-3.5 h-3.5 live-icon" />
-                    {t(lang, 'flightMode')}
-                  </button>
-                  <button
                     onClick={() => viewportHandleRef.current?.zoomCamera(-1)}
-                    className="h-10 w-10 rounded-xl bg-white/12 hover:bg-white/22 text-slate-100 font-black border border-white/18 flex items-center justify-center cursor-pointer"
+                    className="h-10 w-10 rounded-xl bg-white/12 hover:bg-white/22 text-slate-100 font-black border border-white/18 flex items-center justify-center cursor-pointer active:scale-95"
                     aria-label="Zoom In"
                     title="+"
                   >
@@ -3741,7 +3867,7 @@ function MagicWorldApp() {
                   </button>
                   <button
                     onClick={() => viewportHandleRef.current?.zoomCamera(1)}
-                    className="h-10 w-10 rounded-xl bg-white/12 hover:bg-white/22 text-slate-100 font-black border border-white/18 flex items-center justify-center cursor-pointer"
+                    className="h-10 w-10 rounded-xl bg-white/12 hover:bg-white/22 text-slate-100 font-black border border-white/18 flex items-center justify-center cursor-pointer active:scale-95"
                     aria-label="Zoom Out"
                     title="-"
                   >
@@ -3754,7 +3880,7 @@ function MagicWorldApp() {
                   <button
                     onClick={handleVoxelUndo}
                     disabled={!(voxelEngineRef.current?.canUndo() ?? false)}
-                    className={`min-h-[48px] px-3 rounded-xl font-black text-xs sm:text-sm inline-flex items-center gap-1 shadow cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-xl font-black text-xs sm:text-sm inline-flex items-center gap-1 shadow cursor-pointer whitespace-nowrap active:scale-95 ${
                       voxelEngineRef.current?.canUndo()
                         ? 'bg-white/15 hover:bg-white/25 text-slate-50 border border-white/25'
                         : 'bg-white/5 text-slate-400 cursor-not-allowed'
@@ -3765,8 +3891,8 @@ function MagicWorldApp() {
                   </button>
                   <button
                     onClick={() => viewportHandleRef.current?.breakBlockAtHeroFront()}
-                    className={`min-h-[48px] rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black shadow-lg border-b-4 border-rose-700 active:translate-y-0.5 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      isSafina ? 'px-4 py-2.5 text-base' : 'px-3.5 py-2 text-xs sm:text-sm'
+                    className={`min-h-[44px] rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black shadow-lg border-b-4 border-rose-700 active:scale-95 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      isSafina ? 'px-4 py-2 text-base' : 'px-3 py-2 text-xs sm:text-sm'
                     }`}
                   >
                     <Eraser className="w-4 h-4 live-icon" />
@@ -3774,8 +3900,8 @@ function MagicWorldApp() {
                   </button>
                   <button
                     onClick={() => viewportHandleRef.current?.placeBlockAtHeroFront()}
-                    className={`min-h-[48px] rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black shadow-lg border-b-4 border-blue-700 active:translate-y-0.5 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      isSafina ? 'px-4 py-2.5 text-base' : 'px-4 py-2 text-xs sm:text-sm'
+                    className={`min-h-[44px] rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-black shadow-lg border-b-4 border-blue-700 active:scale-95 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      isSafina ? 'px-4 py-2 text-base' : 'px-3.5 py-2 text-xs sm:text-sm'
                     }`}
                   >
                     <Hammer className="w-4 h-4 live-icon" />
@@ -3785,61 +3911,145 @@ function MagicWorldApp() {
               </div>
             )}
 
-            {/* Primary Movement & Utility Thumb Cluster */}
-            <div className="flex items-center gap-1.5">
+            {/* Compact Utility Strip (Flight in ALL worlds, Hero Talk, AI Buddy, Home) */}
+            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              {!drivingState.active && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioService.playClick();
+                    setIsFlying((f) => !f);
+                  }}
+                  style={isFlying ? undefined : hudBgStyle}
+                  className={`min-h-[44px] px-3 rounded-2xl border shadow-lg font-black inline-flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap active:scale-95 ${
+                    isFlying
+                      ? 'bg-sky-500 text-white border-sky-200'
+                      : 'glass-panel text-sky-200 hover:brightness-110'
+                  }`}
+                  title={`${t(lang, 'flightMode')} (F)`}
+                >
+                  <Feather className="w-4 h-4 live-icon" />
+                  <span>{t(lang, 'flightMode')}</span>
+                </button>
+              )}
               <button
+                type="button"
+                onClick={handleHeroTalk}
+                style={hudBgStyle}
+                className="glass-panel min-h-[44px] px-3 rounded-2xl text-slate-50 font-black inline-flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap hover:brightness-110 active:scale-95"
+                title={t(lang, 'talkBtn')}
+              >
+                <MessageCircle className="w-4 h-4 text-sky-300 live-icon" />
+                <span className="hidden sm:inline">{t(lang, 'talkBtn')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAI((v) => !v)}
+                style={hudBgStyle}
+                className="glass-panel min-h-[44px] px-3 rounded-2xl border-sky-300/45 text-white font-black inline-flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap hover:brightness-110 active:scale-95"
+              >
+                <span className="live-icon">💬</span>
+                <span className="hidden md:inline">{t(lang, 'askBuddy')}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   audioService.playClick();
                   setIsMainMenu(true);
                 }}
                 style={hudBgStyle}
-                className="glass-panel min-h-[46px] px-3 rounded-2xl text-slate-50 font-black inline-flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap hover:brightness-110"
+                className="glass-panel min-h-[44px] w-11 sm:w-auto sm:px-3 rounded-2xl text-slate-50 font-black inline-flex items-center justify-center gap-1 text-xs cursor-pointer whitespace-nowrap hover:brightness-110 active:scale-95"
                 title={t(lang, 'homeBtn')}
               >
                 <Home className="w-4 h-4 text-amber-300 live-icon" />
                 <span className="hidden sm:inline">{t(lang, 'homeBtn')}</span>
               </button>
-              <button
-                onClick={() => {
-                  audioService.playClick();
-                  viewportHandleRef.current?.returnCameraToHero();
-                  viewportHandleRef.current?.resetHeroPosition();
-                  setCameraMode('third_person');
-                }}
-                style={hudBgStyle}
-                className="glass-panel min-h-[46px] px-3 rounded-2xl text-slate-50 font-black inline-flex items-center gap-1 text-xs cursor-pointer whitespace-nowrap hover:brightness-110"
-                title={t(lang, 'returnToHero')}
-              >
-                <RotateCcw className="w-4 h-4 text-sky-300 live-icon" />
-                <span className="hidden sm:inline">{t(lang, 'returnToHero')}</span>
-              </button>
-              <button
-                onClick={() => setShowAI((v) => !v)}
-                style={hudBgStyle}
-                className="glass-panel min-h-[46px] px-3.5 rounded-2xl border-sky-300/45 text-white font-black inline-flex items-center gap-1.5 text-xs sm:text-sm cursor-pointer whitespace-nowrap hover:brightness-110"
-              >
-                <span className="live-icon">💬</span> {t(lang, 'askBuddy')}
-              </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => viewportHandleRef.current?.triggerContextAction()}
-                className={`min-h-[48px] rounded-2xl backdrop-blur-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-black shadow-lg border-b-4 border-amber-600 active:translate-y-0.5 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  isSafina ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-sm'
-                }`}
-              >
-                <span className="live-icon">✨</span> {lang === 'kz' ? 'Әрекет' : 'Действие'}
-              </button>
-              <button
-                onClick={() => viewportHandleRef.current?.jumpHero()}
-                className={`min-h-[48px] rounded-2xl backdrop-blur-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg border-b-4 border-emerald-700 active:translate-y-0.5 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
-                  isSafina ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-sm'
-                }`}
-              >
-                <span className="live-icon">🦘</span> {lang === 'kz' ? 'Секіру' : 'Прыжок'}
-              </button>
-            </div>
+            {/* Primary Thumb Cluster: Automatic Driving Pedals vs Walk/Jump/Action */}
+            {drivingState.active ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    moveVectorRef.current.z = 1;
+                  }}
+                  onPointerUp={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  onPointerCancel={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  onPointerLeave={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  className="min-h-[48px] px-3.5 rounded-2xl backdrop-blur-md bg-slate-900/75 hover:bg-slate-800 text-white font-black shadow-lg border border-white/25 inline-flex items-center gap-1 cursor-pointer select-none whitespace-nowrap active:scale-95"
+                >
+                  <ArrowDown className="w-4 h-4 text-rose-300" />
+                  <span className="text-xs sm:text-sm">{t(lang, 'brakeBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={() => {
+                    moveVectorRef.current.z = -1;
+                  }}
+                  onPointerUp={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  onPointerCancel={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  onPointerLeave={() => {
+                    moveVectorRef.current.z = 0;
+                  }}
+                  className="min-h-[52px] px-5 rounded-2xl backdrop-blur-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg border-b-4 border-emerald-700 inline-flex items-center gap-1.5 cursor-pointer select-none whitespace-nowrap active:scale-95"
+                >
+                  <ArrowUp className="w-5 h-5" />
+                  <span className="text-sm sm:text-base">{t(lang, 'gasBtn')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audioService.playVehicleHorn();
+                    audioService.playHydraulicMove();
+                  }}
+                  className="min-h-[48px] px-3.5 rounded-2xl backdrop-blur-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-black shadow-lg border-b-4 border-amber-600 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap active:scale-95"
+                  title={t(lang, 'actHornWork')}
+                >
+                  <span className="live-icon">📣</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => viewportHandleRef.current?.jumpHero()}
+                  className="min-h-[48px] px-3.5 rounded-2xl backdrop-blur-md bg-rose-500 hover:bg-rose-400 text-white font-black shadow-lg border-b-4 border-rose-700 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap active:scale-95"
+                  title={t(lang, 'actExitDrive')}
+                >
+                  <X className="w-4 h-4" />
+                  <span className="text-xs sm:text-sm">{t(lang, 'actExitDrive')}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => viewportHandleRef.current?.triggerContextAction()}
+                  className={`min-h-[48px] rounded-2xl backdrop-blur-md bg-amber-400 hover:bg-amber-300 text-slate-950 font-black shadow-lg border-b-4 border-amber-600 active:scale-95 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    isSafina ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-sm'
+                  }`}
+                >
+                  <span className="live-icon">✨</span> {lang === 'kz' ? 'Әрекет' : 'Действие'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => viewportHandleRef.current?.jumpHero()}
+                  className={`min-h-[48px] rounded-2xl backdrop-blur-md bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg border-b-4 border-emerald-700 active:scale-95 cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5 ${
+                    isSafina ? 'px-5 py-3 text-base' : 'px-4 py-2.5 text-sm'
+                  }`}
+                >
+                  <span className="live-icon">🦘</span> {lang === 'kz' ? 'Секіру' : 'Прыжок'}
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Nearby Friend Chip & Context Bar (never blocked by collapsed bottom toolbar) */}
@@ -4027,8 +4237,8 @@ function MagicWorldApp() {
             </div>
           )}
 
-          {/* Compact Toggle Pill ("Рюкзак") always accessible at bottom-center */}
-          <div className="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+          {/* Compact Toggle Pill ("Рюкзак / Скрыть") always accessible at bottom-center */}
+          <div className="fixed bottom-safe left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
             <button
               type="button"
               onClick={() => {
@@ -4039,7 +4249,7 @@ function MagicWorldApp() {
                 });
               }}
               style={hudBgStyle}
-              className="glass-panel min-h-[42px] px-4 py-2 rounded-full flex items-center gap-2 text-xs sm:text-sm font-black text-slate-50 cursor-pointer hover:brightness-110 whitespace-nowrap"
+              className="glass-panel min-h-[42px] px-4 py-2 rounded-full flex items-center gap-2 text-xs sm:text-sm font-black text-slate-50 cursor-pointer hover:brightness-110 whitespace-nowrap active:scale-95"
             >
               <Backpack className="w-4 h-4 text-amber-300 live-icon" />
               <span>{backpackOpen ? t(lang, 'closeBackpack') : t(lang, 'openBackpack')}</span>
@@ -4051,14 +4261,14 @@ function MagicWorldApp() {
             </button>
           </div>
 
-          {/* Collapsible Entire Bottom Toolbar (always mounted for spring unpack animation) */}
+          {/* Collapsible Entire Bottom Toolbar (hidden completely until clicked) */}
           <div
-            className={`fixed bottom-16 inset-x-0 z-20 flex flex-col items-center px-3 ${
+            className={`fixed bottom-[max(3.75rem,calc(env(safe-area-inset-bottom)+3.25rem))] inset-x-0 z-20 flex flex-col items-center px-3 ${
               backpackOpen ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
           >
             <div
-              className={`mb-1.5 transition-all duration-260 ${
+              className={`mb-1.5 flex items-center gap-1.5 transition-all duration-260 ${
                 backpackOpen ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-3 pointer-events-none'
               }`}
             >

@@ -815,7 +815,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
       });
       return;
     }
-    if (propsRef.current.isFlying && propsRef.current.worldId === 'block_workshop') {
+    if (propsRef.current.isFlying) {
       return;
     }
     const jp = jumpPhysicsRef.current;
@@ -2424,7 +2424,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
       if (e.code === 'Space') {
         e.preventDefault();
         if (craneStateRef.current.active) return;
-        if (p.worldId === 'block_workshop') {
+        if (!isDrivingRef.current) {
           const now = Date.now();
           if (now - lastSpaceTapRef.current < 280) {
             p.onToggleFlying();
@@ -2434,7 +2434,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           lastSpaceTapRef.current = now;
         }
         performJump();
-      } else if (e.code === 'KeyF' && p.worldId === 'block_workshop') {
+      } else if (e.code === 'KeyF' && !craneStateRef.current.active && !isDrivingRef.current) {
         p.onToggleFlying();
       } else if (e.code === 'KeyR') {
         p.onRotateKey?.();
@@ -2952,13 +2952,21 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
 
     const onResize = () => {
       if (!container) return;
-      const w = container.clientWidth || window.innerWidth;
-      const h = container.clientHeight || window.innerHeight;
+      const w = Math.max(1, container.clientWidth || window.visualViewport?.width || window.innerWidth);
+      const h = Math.max(1, container.clientHeight || window.visualViewport?.height || window.innerHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
+    const orientationTimers: number[] = [];
+    const onOrientationChange = () => {
+      onResize();
+      orientationTimers.push(window.setTimeout(onResize, 120));
+      orientationTimers.push(window.setTimeout(onResize, 320));
+    };
     window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onOrientationChange);
+    window.visualViewport?.addEventListener('resize', onResize);
 
     const clock = new THREE.Clock();
     let frameId = 0;
@@ -3112,9 +3120,9 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           : undefined;
         const controlledEntity = driveVehicle ?? activeHero;
         const moveSpeed = driveVehicle
-          ? 9.4
-          : isVoxelMode && p.isFlying
-            ? 10.4
+          ? 9.6
+          : p.isFlying
+            ? 10.6
             : isSprinting
               ? 7.4
               : 5.4;
@@ -3160,8 +3168,8 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           activeHero.lookAt(CONSTRUCTION_CRANE_ORIGIN.x, 0, CONSTRUCTION_CRANE_ORIGIN.z);
         } else if (Math.abs(inputX) > 0.05 || Math.abs(inputZ) > 0.05) {
           clickTargetRef.current = null;
-          if (isVoxelMode || p.cameraMode === 'first_person') {
-            // Camera-relative horizontal movement for intuitive 3D exploration & building
+          if (p.cameraMode !== 'top_down') {
+            // Camera-relative horizontal movement for intuitive desktop & mobile 3D steering
             camera.getWorldDirection(_camForward);
             _camForward.y = 0;
             if (_camForward.lengthSq() < 0.0001) _camForward.set(0, 0, -1);
@@ -3285,7 +3293,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
               });
             }
           }
-        } else if (isVoxelMode && p.isFlying && !isFreeFlyCam) {
+        } else if (p.isFlying && !isFreeFlyCam) {
           let flyDir = verticalFlyInputRef.current;
           if (keys['Space']) flyDir += 1;
           if (
@@ -3298,8 +3306,16 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
           ) {
             flyDir -= 1;
           }
-          const nextY = THREE.MathUtils.clamp(activeHero.position.y + flyDir * dt * 8.5, -14.5, 47);
-          const floorY = p.voxelEngine.getSupportSurfaceY(activeHero.position.x, activeHero.position.z, activeHero.position.y);
+          const floorY = isVoxelMode
+            ? p.voxelEngine.getSupportSurfaceY(activeHero.position.x, activeHero.position.z, activeHero.position.y)
+            : sampleTerrainWithBridge(
+                activeHero.position.x,
+                activeHero.position.z,
+                p.worldId,
+                p.activeWorldStage,
+                activeHero.position.y,
+              );
+          const nextY = THREE.MathUtils.clamp(activeHero.position.y + flyDir * dt * 8.5, Math.max(-14.5, floorY), 47);
           if (flyDir < 0 && nextY <= floorY + 0.05) {
             activeHero.position.y = floorY;
           } else {
@@ -3316,7 +3332,7 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
             p.activeWorldStage,
             activeHero.position.y,
           );
-          if (isVoxelMode && activeHero.position.y > targetGroundY + 0.08) {
+          if (activeHero.position.y > targetGroundY + 0.08) {
             activeHero.position.y = Math.max(targetGroundY, activeHero.position.y - dt * 12.5);
           } else {
             activeHero.position.y = THREE.MathUtils.damp(activeHero.position.y, targetGroundY, 16, dt);
@@ -4085,7 +4101,10 @@ export const WorldViewport3D: React.FC<WorldViewport3DProps> = ({
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', clearAllInputs);
       window.removeEventListener('pointerup', onPointerCancel);
+      orientationTimers.forEach((id) => window.clearTimeout(id));
       window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      window.visualViewport?.removeEventListener('resize', onResize);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       renderer.domElement.removeEventListener('contextmenu', onContextMenu);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
