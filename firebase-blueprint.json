@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "FamilySettings": {
+      "title": "FamilySettings",
+      "description": "Parent-managed family settings, session limits, and safety controls.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentPinHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "activeLanguage": {
+          "type": "string",
+          "enum": ["ru", "kz"]
+        },
+        "sessionLimitSalimMin": {
+          "type": "number"
+        },
+        "sessionLimitSafinaMin": {
+          "type": "number"
+        },
+        "voiceEnabled": {
+          "type": "boolean"
+        },
+        "micEnabled": {
+          "type": "boolean"
+        },
+        "graphicsQuality": {
+          "type": "string",
+          "enum": ["low", "medium", "high"]
+        },
+        "volume": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "activeLanguage", "sessionLimitSalimMin", "sessionLimitSafinaMin", "voiceEnabled", "micEnabled", "graphicsQuality", "volume", "createdAt", "updatedAt"]
+    },
+    "ChildProfile": {
+      "title": "ChildProfile",
+      "description": "Progress, stars, unlocked items, and learning history for a child profile.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "childKey": {
+          "type": "string",
+          "enum": ["salim", "safina"]
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "age": {
+          "type": "number"
+        },
+        "stars": {
+          "type": "number"
+        },
+        "unlockedWorlds": {
+          "type": "array"
+        },
+        "learnedWords": {
+          "type": "array"
+        },
+        "completedPuzzles": {
+          "type": "number"
+        },
+        "completedQuests": {
+          "type": "array"
+        },
+        "equippedPet": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "equippedOutfit": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "childKey", "displayName", "age", "stars", "unlockedWorlds", "learnedWords", "completedPuzzles", "completedQuests", "equippedPet", "equippedOutfit", "updatedAt"]
+    },
+    "CityBuilding": {
+      "title": "CityBuilding",
+      "description": "Saved 3D building placed in Our Family City or Construction City.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "buildingType": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "worldId": {
+          "type": "string",
+          "enum": ["family_city", "construction_city"]
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "z": {
+          "type": "number"
+        },
+        "rotationY": {
+          "type": "number"
+        },
+        "colorHex": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "scale": {
+          "type": "number"
+        },
+        "createdBy": {
+          "type": "string",
+          "enum": ["salim", "safina", "together"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "buildingType", "worldId", "label", "x", "y", "z", "rotationY", "colorHex", "scale", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BlockBuild": {
+      "title": "BlockBuild",
+      "description": "Saved 3D block construction from the Block Workshop.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "blocks": {
+          "type": "array"
+        },
+        "createdBy": {
+          "type": "string",
+          "enum": ["salim", "safina", "together"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "templateId", "blocks", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FamilyRoom": {
+      "title": "FamilyRoom",
+      "description": "Private parent-created co-op room for two family devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "activeWorld": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "inviteCode", "activeWorld", "isActive", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/families/{familyId}": {
+      "schema": { "$ref": "#/entities/FamilySettings" },
+      "description": "Parent-owned family settings and parental controls."
+    },
+    "/families/{familyId}/children/{childId}": {
+      "schema": { "$ref": "#/entities/ChildProfile" },
+      "description": "Salim and Safina child profiles and learning/game progress."
+    },
+    "/families/{familyId}/cityBuildings/{buildingId}": {
+      "schema": { "$ref": "#/entities/CityBuilding" },
+      "description": "Saved 3D buildings in Our Family City and Construction City."
+    },
+    "/families/{familyId}/blockBuilds/{buildId}": {
+      "schema": { "$ref": "#/entities/BlockBuild" },
+      "description": "Saved 3D block creations from Block Workshop."
+    },
+    "/families/{familyId}/familyRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/FamilyRoom" },
+      "description": "Private invite-only family co-op rooms."
+    }
+  }
+}

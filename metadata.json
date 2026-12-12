@@ -1,0 +1,6 @@
+{
+  "name": "SALIM & SAFINA — MAGIC WORLD",
+  "description": "Интерактивная 3D-игровая вселенная для Салима и Сафины с Робозавром и Люми, 12 мирами, строительством, пазлами и двуязычным обучением (RU/KZ).",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

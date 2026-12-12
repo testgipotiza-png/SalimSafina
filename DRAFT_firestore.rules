@@ -1,0 +1,244 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isFamilyOwner(familyId) {
+      return isVerified() && request.auth.uid == familyId;
+    }
+
+    function isValidFamilySettings(data, familyId) {
+      return data.keys().hasAll([
+        'ownerId', 'activeLanguage', 'sessionLimitSalimMin', 'sessionLimitSafinaMin',
+        'voiceEnabled', 'micEnabled', 'graphicsQuality', 'volume', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'parentPinHash', 'activeLanguage', 'sessionLimitSalimMin', 'sessionLimitSafinaMin',
+        'voiceEnabled', 'micEnabled', 'graphicsQuality', 'volume', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == familyId && data.ownerId == request.auth.uid
+      && (!('parentPinHash' in data) || (data.parentPinHash is string && data.parentPinHash.size() <= 128))
+      && data.activeLanguage is string && data.activeLanguage in ['ru', 'kz']
+      && data.sessionLimitSalimMin is number && data.sessionLimitSalimMin >= 5 && data.sessionLimitSalimMin <= 120
+      && data.sessionLimitSafinaMin is number && data.sessionLimitSafinaMin >= 5 && data.sessionLimitSafinaMin <= 60
+      && data.voiceEnabled is bool
+      && data.micEnabled is bool
+      && data.graphicsQuality is string && data.graphicsQuality in ['low', 'medium', 'high']
+      && data.volume is number && data.volume >= 0 && data.volume <= 1
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidChildProfile(data, familyId, childId) {
+      return data.keys().hasAll([
+        'ownerId', 'childKey', 'displayName', 'age', 'stars',
+        'unlockedWorlds', 'learnedWords', 'completedPuzzles',
+        'completedQuests', 'equippedPet', 'equippedOutfit', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'childKey', 'displayName', 'age', 'stars',
+        'unlockedWorlds', 'learnedWords', 'completedPuzzles',
+        'completedQuests', 'equippedPet', 'equippedOutfit', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == familyId && data.ownerId == request.auth.uid
+      && data.childKey is string && data.childKey in ['salim', 'safina'] && data.childKey == childId
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+      && data.age is number && data.age >= 1 && data.age <= 14
+      && data.stars is number && data.stars >= 0 && data.stars <= 100000
+      && data.unlockedWorlds is list && data.unlockedWorlds.size() <= 12
+      && (data.unlockedWorlds.size() == 0 || data.unlockedWorlds[0] is string)
+      && data.learnedWords is list && data.learnedWords.size() <= 200
+      && (data.learnedWords.size() == 0 || data.learnedWords[0] is string)
+      && data.completedPuzzles is number && data.completedPuzzles >= 0 && data.completedPuzzles <= 10000
+      && data.completedQuests is list && data.completedQuests.size() <= 30
+      && (data.completedQuests.size() == 0 || data.completedQuests[0] is string)
+      && data.equippedPet is string && data.equippedPet.size() <= 40
+      && data.equippedOutfit is string && data.equippedOutfit.size() <= 40
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidCityBuilding(data, familyId) {
+      return data.keys().hasAll([
+        'ownerId', 'buildingType', 'worldId', 'label', 'x', 'y', 'z',
+        'rotationY', 'colorHex', 'scale', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'buildingType', 'worldId', 'label', 'x', 'y', 'z',
+        'rotationY', 'colorHex', 'scale', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == familyId && data.ownerId == request.auth.uid
+      && data.buildingType is string && data.buildingType.size() >= 1 && data.buildingType.size() <= 40
+      && data.worldId is string && data.worldId in ['family_city', 'construction_city']
+      && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+      && data.x is number && data.x >= -200 && data.x <= 200
+      && data.y is number && data.y >= -10 && data.y <= 100
+      && data.z is number && data.z >= -200 && data.z <= 200
+      && data.rotationY is number && data.rotationY >= -7 && data.rotationY <= 7
+      && data.colorHex is string && data.colorHex.size() == 7 && data.colorHex.matches('^#[0-9a-fA-F]{6}$')
+      && data.scale is number && data.scale >= 0.3 && data.scale <= 3.0
+      && data.createdBy is string && data.createdBy in ['salim', 'safina', 'together']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockBuild(data, familyId) {
+      return data.keys().hasAll([
+        'ownerId', 'title', 'templateId', 'blocks', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'title', 'templateId', 'blocks', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == familyId && data.ownerId == request.auth.uid
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+      && data.templateId is string && data.templateId.size() <= 40
+      && data.blocks is list && data.blocks.size() <= 64
+      && (data.blocks.size() == 0 || data.blocks[0] is map)
+      && data.createdBy is string && data.createdBy in ['salim', 'safina', 'together']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilyRoom(data, familyId) {
+      return data.keys().hasAll([
+        'ownerId', 'inviteCode', 'activeWorld', 'isActive', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'ownerId', 'inviteCode', 'activeWorld', 'isActive', 'createdAt', 'updatedAt'
+      ])
+      && data.ownerId is string && data.ownerId == familyId && data.ownerId == request.auth.uid
+      && data.inviteCode is string && data.inviteCode.size() >= 4 && data.inviteCode.size() <= 12 && data.inviteCode.matches('^[A-Z0-9]+$')
+      && data.activeWorld is string && data.activeWorld.size() >= 1 && data.activeWorld.size() <= 40
+      && data.isActive is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /families/{familyId} {
+      allow get: if isFamilyOwner(familyId) && isValidId(familyId);
+      allow create: if isFamilyOwner(familyId)
+        && isValidId(familyId)
+        && isValidFamilySettings(incoming(), familyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isFamilyOwner(familyId)
+        && isValidId(familyId)
+        && isValidFamilySettings(incoming(), familyId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'parentPinHash', 'activeLanguage', 'sessionLimitSalimMin', 'sessionLimitSafinaMin',
+          'voiceEnabled', 'micEnabled', 'graphicsQuality', 'volume', 'updatedAt'
+        ]);
+      allow delete: if isFamilyOwner(familyId) && isValidId(familyId);
+
+      match /children/{childId} {
+        allow get: if isFamilyOwner(familyId) && isValidId(childId);
+        allow list: if isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isFamilyOwner(familyId)
+          && isValidId(childId)
+          && exists(/databases/$(database)/documents/families/$(familyId))
+          && isValidChildProfile(incoming(), familyId, childId)
+          && incoming().updatedAt == request.time;
+        allow update: if isFamilyOwner(familyId)
+          && isValidId(childId)
+          && isValidChildProfile(incoming(), familyId, childId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().childKey == existing().childKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'age', 'stars', 'unlockedWorlds', 'learnedWords',
+            'completedPuzzles', 'completedQuests', 'equippedPet', 'equippedOutfit', 'updatedAt'
+          ]);
+        allow delete: if isFamilyOwner(familyId) && isValidId(childId);
+      }
+
+      match /cityBuildings/{buildingId} {
+        allow get: if isFamilyOwner(familyId) && isValidId(buildingId);
+        allow list: if isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isFamilyOwner(familyId)
+          && isValidId(buildingId)
+          && exists(/databases/$(database)/documents/families/$(familyId))
+          && isValidCityBuilding(incoming(), familyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isFamilyOwner(familyId)
+          && isValidId(buildingId)
+          && isValidCityBuilding(incoming(), familyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'buildingType', 'worldId', 'label', 'x', 'y', 'z',
+            'rotationY', 'colorHex', 'scale', 'createdBy', 'updatedAt'
+          ]);
+        allow delete: if isFamilyOwner(familyId) && isValidId(buildingId);
+      }
+
+      match /blockBuilds/{buildId} {
+        allow get: if isFamilyOwner(familyId) && isValidId(buildId);
+        allow list: if isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isFamilyOwner(familyId)
+          && isValidId(buildId)
+          && exists(/databases/$(database)/documents/families/$(familyId))
+          && isValidBlockBuild(incoming(), familyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isFamilyOwner(familyId)
+          && isValidId(buildId)
+          && isValidBlockBuild(incoming(), familyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'templateId', 'blocks', 'createdBy', 'updatedAt'
+          ]);
+        allow delete: if isFamilyOwner(familyId) && isValidId(buildId);
+      }
+
+      match /familyRooms/{roomId} {
+        allow get: if isFamilyOwner(familyId) && isValidId(roomId);
+        allow list: if isFamilyOwner(familyId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isFamilyOwner(familyId)
+          && isValidId(roomId)
+          && exists(/databases/$(database)/documents/families/$(familyId))
+          && isValidFamilyRoom(incoming(), familyId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isFamilyOwner(familyId)
+          && isValidId(roomId)
+          && isValidFamilyRoom(incoming(), familyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'inviteCode', 'activeWorld', 'isActive', 'updatedAt'
+          ]);
+        allow delete: if isFamilyOwner(familyId) && isValidId(roomId);
+      }
+    }
+  }
+}
